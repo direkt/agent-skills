@@ -8263,11 +8263,7 @@ class AutoreviewHardeningTests(unittest.TestCase):
                 root / "codex",
                 self.helper["fake_codex_script"](),
             )
-            # The dry-run OK path now also requires trufflehog to resolve
-            # (see run_trufflehog_preflight), so stage a fake one instead
-            # of relying on the host actually having it installed.
             env = os.environ.copy()
-            add_fake_trufflehog(self.helper, root, env)
 
             result = subprocess.run(
                 [
@@ -8292,7 +8288,7 @@ class AutoreviewHardeningTests(unittest.TestCase):
             self.assertIn("bundle: constructible", result.stdout)
             self.assertIn("inputs: OK", result.stdout)
             self.assertIn("prompt: OK", result.stdout)
-            self.assertIn("trufflehog: OK", result.stdout)
+            self.assertNotIn("trufflehog:", result.stdout.lower())
             self.assertIn("temporary root: OK", result.stdout)
             self.assertIn("OK", result.stdout)
 
@@ -8309,7 +8305,6 @@ class AutoreviewHardeningTests(unittest.TestCase):
                 self.helper["fake_codex_script"](),
             )
             env = os.environ.copy()
-            add_fake_trufflehog(self.helper, root, env)
             repo_temp = repo / "tmp"
             repo_temp.mkdir()
             env.update(
@@ -8345,11 +8340,7 @@ class AutoreviewHardeningTests(unittest.TestCase):
             self.assertRegex(result.stdout, r"engine check: codex[^\n]* OK\b")
 
     @unittest.skipIf(os.name == "nt", "the fake executable is POSIX-only")
-    def test_dry_run_flag_exits_nonzero_when_trufflehog_missing(self) -> None:
-        # Every real run invokes run_trufflehog_preflight before contacting
-        # any reviewer and exits if trufflehog is absent; --dry-run must
-        # fail the same way instead of reporting success because the
-        # reviewer CLI alone resolved.
+    def test_dry_run_flag_does_not_require_trufflehog(self) -> None:
         with tempfile.TemporaryDirectory() as tempdir:
             root = Path(tempdir)
             repo = init_repo(root)
@@ -8382,10 +8373,8 @@ class AutoreviewHardeningTests(unittest.TestCase):
                 check=False,
             )
 
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn("trufflehog: UNAVAILABLE", result.stdout)
-            self.assertIn(self.helper["TRUFFLEHOG_INSTALL_URL"], result.stdout)
-            # The engine itself still resolves; only trufflehog should fail.
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("trufflehog:", result.stdout.lower())
             self.assertRegex(result.stdout, r"engine check: codex[^\n]* OK\b")
 
     def test_dry_run_flag_exits_nonzero_when_codex_no_tools(self) -> None:
